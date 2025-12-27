@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Nexus: Cognitive Stream</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@300;700&display=swap');
+        body { margin: 0; overflow: hidden; font-family: 'Space Grotesk', sans-serif; background: #000; }
+        canvas { display: block; }
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; padding: 20px; box-sizing: border-box; z-index: 10;
+        }
+        .menu-screen {
+            position: absolute; inset: 0;
+            background: radial-gradient(circle at center, rgba(0, 20, 40, 0.9), rgba(0, 5, 10, 0.98));
+            backdrop-filter: blur(12px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 50; text-align: center; color: white; transition: all 0.5s ease;
+        }
+        .hidden { opacity: 0; pointer-events: none; visibility: hidden; transform: scale(1.1); }
+        h1 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 5rem; color: #38bdf8; margin-bottom: 1rem; text-shadow: 0 0 30px rgba(56, 189, 248, 0.6); letter-spacing: -2px; }
+        
+        .btn-tech {
+            background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+            color: white; padding: 18px 60px; font-size: 1.2rem; border-radius: 4px;
+            font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); pointer-events: auto;
+            box-shadow: 0 0 30px rgba(14, 165, 233, 0.3); transition: 0.3s;
+            text-transform: uppercase; letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-tech:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 0 50px rgba(14, 165, 233, 0.5); 
+            background: #0ea5e9; 
+        }
+        
+        /* Glitch effect for reboot */
+        .btn-reboot:hover::after {
+            content: 'REBOOTING...';
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #f43f5e; display: flex; align-items: center; justify-content: center;
+            animation: glitch 0.2s infinite;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        #motivation-text {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            color: #7dd3fc; font-family: 'JetBrains Mono', monospace; font-size: 2.5rem;
+            opacity: 0; transition: all 0.4s; pointer-events: none; z-index: 20;
+            text-shadow: 0 0 15px rgba(125, 211, 252, 0.8); text-transform: uppercase;
+        }
+        .show-motivation { opacity: 1 !important; top: 35% !important; }
+        
+        .scanline {
+            width: 100%; height: 2px; background: rgba(56, 189, 248, 0.1);
+            position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none;
+            animation: scan 4s linear infinite;
+        }
+        @keyframes scan { from { top: 0%; } to { top: 100%; } }
+    </style>
+</head>
+<body>
+
+<div class="scanline"></div>
+
+<div id="ui-layer">
+    <div class="flex justify-between items-start">
+        <div class="bg-slate-950/80 backdrop-blur-xl p-4 rounded-lg border border-sky-500/30 shadow-2xl">
+            <div class="text-[10px] uppercase tracking-[0.4em] text-sky-400 font-bold mb-1">Upload Progress</div>
+            <div id="hud-score" class="text-2xl font-mono font-bold text-white">0.0%</div>
+        </div>
+        <div class="bg-slate-950/80 backdrop-blur-xl p-4 rounded-lg border border-sky-500/30 text-right shadow-2xl">
+            <div class="text-[10px] uppercase tracking-[0.4em] text-sky-400 font-bold mb-1">Knowledge Cores</div>
+            <div id="hud-cores" class="text-2xl font-mono font-bold text-white">0</div>
+        </div>
+    </div>
+</div>
+
+<div id="motivation-text">INITIATING UPLOAD</div>
+
+<div id="main-menu" class="menu-screen">
+    <div class="mb-6 text-sky-400 text-5xl font-mono tracking-tighter">[&nbsp;CORE_ACTIVE&nbsp;]</div>
+    <h1>Neural Nexus</h1>
+    <p class="text-sky-200 mb-10 max-w-lg opacity-80 text-lg leading-relaxed font-light">"Education is the ultimate upgrade. Navigate the synaptic stream and optimize your cognitive architecture."</p>
+    <button class="btn-tech" onclick="startGame()">Initialize Stream</button>
+</div>
+
+<div id="game-over" class="menu-screen hidden">
+    <h2 class="text-5xl font-bold mb-4 text-rose-500">System Crash</h2>
+    <p class="mb-10 font-mono opacity-70 text-xl text-sky-200">Critical Error: 0x503 (Neural Bridge Overload)</p>
+    <button class="btn-tech btn-reboot" onclick="location.reload()">Reboot System</button>
+</div>
+
+<script>
+let scene, camera, renderer, player, clock, gridField;
+let obstacles = [];
+let gates = [];
+let collectibles = [];
+let gameState = 'MENU';
+let score = 0;
+let coreCount = 0;
+let speed = 50;
+let gravityDir = 1;
+let worldProgress = 0;
+
+const motivations = [
+    "NEURAL SYNC", "DATA ACQUIRED", "UPGRADING...", "OPTIMIZED", 
+    "FAST LEARNER", "LOGIC STACKED", "SYSTEM CLEAR", "EXPANDING MIND"
+];
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x020617);
+    scene.fog = new THREE.FogExp2(0x020617, 0.005);
+
+    camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 5, 25);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    // Tech Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+    scene.add(ambientLight);
+
+    const mainLight = new THREE.PointLight(0x0ea5e9, 4, 100);
+    mainLight.position.set(0, 15, 10);
+    scene.add(mainLight);
+
+    // Matrix/Grid Background
+    const gridHelper = new THREE.GridHelper(2000, 100, 0x0ea5e9, 0x075985);
+    gridHelper.position.y = -10;
+    scene.add(gridHelper);
+
+    const gridHelperTop = new THREE.GridHelper(2000, 100, 0x0ea5e9, 0x075985);
+    gridHelperTop.position.y = 10;
+    scene.add(gridHelperTop);
+
+    // Particles (Cyber dust)
+    const pointsGeo = new THREE.BufferGeometry();
+    const pointsCoords = [];
+    for(let i=0; i<2000; i++) {
+        pointsCoords.push((Math.random()-0.5)*400, (Math.random()-0.5)*200, (Math.random()-0.5)*800);
+    }
+    pointsGeo.setAttribute('position', new THREE.Float32BufferAttribute(pointsCoords, 3));
+    const pointsMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.5, transparent: true, opacity: 0.5 });
+    const particles = new THREE.Points(pointsGeo, pointsMat);
+    scene.add(particles);
+    gridField = particles;
+
+    // Tech Player (CPU Core)
+    const playerGroup = new THREE.Group();
+    const coreGeo = new THREE.BoxGeometry(2, 2, 2);
+    const coreMat = new THREE.MeshStandardMaterial({ 
+        color: 0x0ea5e9, emissive: 0x0ea5e9, emissiveIntensity: 0.5, wireframe: true 
+    });
+    player = new THREE.Mesh(coreGeo, coreMat);
+    playerGroup.add(player);
+    
+    // Internal Solid Core
+    const solidGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+    const solidMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const inner = new THREE.Mesh(solidGeo, solidMat);
+    playerGroup.add(inner);
+    
+    playerGroup.position.y = -7;
+    scene.add(playerGroup);
+    this.playerEntity = playerGroup;
+
+    // Side Rails
+    const railGeo = new THREE.BoxGeometry(0.2, 0.2, 2000);
+    const railMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const railL = new THREE.Mesh(railGeo, railMat); railL.position.set(-15, -10, -1000); scene.add(railL);
+    const railR = new THREE.Mesh(railGeo, railMat); railR.position.set(15, -10, -1000); scene.add(railR);
+
+    // Populate Stream
+    for(let i = 0; i < 30; i++) {
+        spawnObstacle(-200 - (i * 80));
+        if(i % 4 === 0) spawnGate(-200 - (i * 80) - 40);
+        if(i % 2 === 0) spawnCore(-200 - (i * 80) - 20);
+    }
+
+    clock = new THREE.Clock();
+    window.addEventListener('mousedown', () => { if (gameState === 'PLAYING') gravityDir *= -1; });
+    window.addEventListener('touchstart', (e) => { if (gameState === 'PLAYING') gravityDir *= -1; e.preventDefault(); }, {passive:false});
+    window.addEventListener('resize', onWindowResize);
+    
+    animate();
+}
+
+function spawnObstacle(z) {
+    const isFloor = Math.random() > 0.5;
+    const geometry = new THREE.BoxGeometry(4, 4, 4);
+    const material = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.1 });
+    const block = new THREE.Mesh(geometry, material);
+    block.position.set((Math.random() - 0.5) * 20, isFloor ? -10 : 10, z);
+    scene.add(block);
+    obstacles.push(block);
+    
+    // Add wireframe edge to obstacle
+    const wireGeo = new THREE.EdgesGeometry(geometry);
+    const wireMat = new THREE.LineBasicMaterial({ color: 0xf43f5e });
+    const wire = new THREE.LineSegments(wireGeo, wireMat);
+    block.add(wire);
+}
+
+function spawnGate(z) {
+    const geo = new THREE.TorusGeometry(12, 0.1, 4, 4); // Square diamond gate
+    const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.3 });
+    const gate = new THREE.Mesh(geo, mat);
+    gate.rotation.z = Math.PI / 4;
+    gate.position.set(0, 0, z);
+    scene.add(gate);
+    gates.push(gate);
+}
+
+function spawnCore(z) {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1 });
+    const core = new THREE.Mesh(geo, mat);
+    core.position.set((Math.random()-0.5)*18, (Math.random()-0.5)*12, z);
+    scene.add(core);
+    collectibles.push(core);
+}
+
+function showMotivation() {
+    const el = document.getElementById('motivation-text');
+    el.innerText = motivations[Math.floor(Math.random()*motivations.length)];
+    el.classList.add('show-motivation');
+    setTimeout(() => el.classList.remove('show-motivation'), 1200);
+}
+
+function startGame() {
+    gameState = 'PLAYING';
+    document.getElementById('main-menu').classList.add('hidden');
+}
+
+function onWindowResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    const time = Date.now() * 0.001;
+
+    if (gameState === 'PLAYING') {
+        worldProgress += speed * delta;
+        gridField.position.z += speed * delta;
+        if(gridField.position.z > 400) gridField.position.z = 0;
+
+        // Player physics
+        const targetY = gravityDir === 1 ? -8 : 8;
+        this.playerEntity.position.y += (targetY - this.playerEntity.position.y) * 0.15;
+        player.rotation.x += delta * 2;
+        player.rotation.y += delta * 2;
+        player.scale.setScalar(1 + Math.sin(time * 10) * 0.05);
+
+        // Movement logic
+        [...obstacles, ...gates, ...collectibles].forEach(obj => {
+            obj.position.z += speed * delta;
+        });
+
+        // Gates logic
+        gates.forEach(gate => {
+            if (gate.position.z > player.position.z && !gate.passed) {
+                gate.passed = true;
+                gate.material.opacity = 1;
+                showMotivation();
+            }
+            if (gate.position.z > 50) {
+                gate.position.z = -1200;
+                gate.passed = false;
+                gate.material.opacity = 0.3;
+            }
+        });
+
+        // Collectibles logic
+        collectibles.forEach(core => {
+            core.rotation.y += delta * 4;
+            if (this.playerEntity.position.distanceTo(core.position) < 4) {
+                core.position.z = -1100;
+                coreCount++;
+                document.getElementById('hud-cores').innerText = coreCount;
+            }
+            if (core.position.z > 50) core.position.z = -1200;
+        });
+
+        // Collision
+        obstacles.forEach(obs => {
+            obs.rotation.z += delta;
+            if (this.playerEntity.position.distanceTo(obs.position) < 4) {
+                gameState = 'GAMEOVER';
+                document.getElementById('game-over').classList.remove('hidden');
+            }
+            if (obs.position.z > 50) {
+                obs.position.z = -1200;
+                obs.position.x = (Math.random() - 0.5) * 20;
+            }
+        });
+
+        // Camera behavior
+        camera.position.z = 25;
+        camera.position.y += ( (this.playerEntity.position.y + 4) - camera.position.y ) * 0.1;
+        camera.lookAt(0, 0, -15);
+
+        score = (worldProgress / 100).toFixed(1);
+        document.getElementById('hud-score').innerText = score + "%";
+        speed = 50 + (parseFloat(score) * 0.5);
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.onload = init;
+</script>
+</body>
+</html>
